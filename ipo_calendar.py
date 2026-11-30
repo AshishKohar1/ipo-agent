@@ -158,6 +158,85 @@ def merge(nse_rows: list[dict], cg_rows: list[dict], today: pd.Timestamp) -> lis
     return out
 
 
+TRACKED = ROOT / "data" / "tracked_issues.csv"
+
+
+def tracked_from_snapshots(today: pd.Timestamp, path=None) -> dict:
+    """`{ipo name: close date}` for every issue a previous run saw open, from its own log.
+
+    Read from `data/subscription_snapshots.csv`, which every live run appends to, so the
+    tracking needs no new state file and survives a fresh checkout.
+    """
+    path = path or (ROOT / "data" / "subscription_snapshots.csv")
+    if not Path(path).exists():
+        return {}
+    d = pd.read_csv(path)
+    if not len(d) or "ipo" not in d.columns:
+        return {}
+    out = {}
+    for r in d.to_dict("records"):
+        cd = r.get("closes") or r.get("close_date")
+        if cd is None or (isinstance(cd, float) and pd.isna(cd)):
+            continue
+        out[str(r["ipo"])] = str(cd)[:10]
+    return out
+
+
+def read_tracked(path=None) -> dict:
+    """`{ipo: close date}` as the previous run left it, or `{}`."""
+    path = Path(path or TRACKED)
+    if not path.exists():
+        return {}
+    try:
+        d = pd.read_csv(path)
+    except Exception:                                          # noqa: BLE001
+        return {}
+    if not len(d) or "ipo" not in d.columns or "closes" not in d.columns:
+        return {}
+    return {str(r["ipo"]): str(r["closes"])[:10] for r in d.to_dict("records")
+            if pd.notna(r.get("closes"))}
+
+
+def write_tracked(rows: list[dict], path=None) -> None:
+    """Replace the tracking file with what is open NOW. Written AFTER the comparison."""
+    path = Path(path or TRACKED)
+    out = [{"ipo": r.get("ipo"), "segment": r.get("segment"),
+            "closes": str(r.get("closes"))[:10]}
+           for r in (rows or []) if r.get("closes")]
+    path.parent.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(out, columns=["ipo", "segment", "closes"]).to_csv(
+        path, index=False, encoding="utf-8")
+
+
+def vanished(tracked: dict, present: list[dict], today: pd.Timestamp) -> list[dict]:
+    """Tracked issues whose close date has NOT passed but which no source now carries.
+
+    This is the Foodlink case of 30 November 2026: an issue carried on Friday as
+    "mainboard, closes Monday" was absent from both NSE and Chittorgarh on the Monday,
+    and the report printed "Nothing closes today" with no alarm. An issue silently
+    leaving the list before its close date is a broken read, not a quiet market.
+
+    An issue whose close date has already passed is NOT reported: it simply ended, which
+    is the normal way an issue leaves the list. A tracked issue with no close date is not
+    guessed about either.
+    """
+    here = {norm(str(r.get("ipo", ""))) for r in (present or [])}
+    out = []
+    for name, close in (tracked or {}).items():
+        if close is None or (isinstance(close, float) and pd.isna(close)):
+            continue
+        cd = pd.to_datetime(close, errors="coerce")
+        if pd.isna(cd) or cd.normalize() < pd.Timestamp(today).normalize():
+            continue
+        if norm(str(name)) in here:
+            continue
+        out.append({"ipo": str(name), "closes": str(cd.date()),
+                    "why": (f"tracked as open with a close date of {cd.date()}, but "
+                            f"neither NSE nor Chittorgarh carries it today - verify on "
+                            f"your broker app before the cutoff")})
+    return sorted(out, key=lambda r: (r["closes"], r["ipo"]))
+
+
 def market_view(today: pd.Timestamp | None = None) -> dict:
     """The live view the email is built from. NSE primary, Chittorgarh fallback and union.
 
@@ -201,6 +280,15 @@ def market_view(today: pd.Timestamp | None = None) -> dict:
     open_not = [r for r in rows if r["state"] == "open" and not r["closes_today"]]
     upcoming = [r for r in rows if r["state"] == "upcoming"]
 
+    # An issue we were tracking to a known close date that no source carries any more,
+    # before that date has passed, is a broken read - never a quiet market. Compared
+    # BEFORE the file is rewritten, or today's absence would erase its own evidence.
+    # Suppressed when the sources are already known to be dead, so one fault reports once.
+    missing_tracked = ([] if data_check_failed
+                       else vanished(read_tracked(), closing + open_not + upcoming, today))
+    if nse_rows or cg_rows:
+        write_tracked(closing + open_not + upcoming)
+
     if lv is not None:
         for r in closing + open_not:
             if r.get("ipo_id") is None:
@@ -218,6 +306,7 @@ def market_view(today: pd.Timestamp | None = None) -> dict:
             "closing_today": closing, "open_not_closing": open_not,
             "upcoming": upcoming, "diagnostics": diag,
             "list_source": list_source, "data_check_failed": data_check_failed,
+            "missing_tracked": missing_tracked,
             "n_nse_rows": len(nse_rows), "n_cg_rows": len(cg_rows),
             "n_open": len(closing) + len(open_not)}
 
@@ -308,6 +397,123 @@ def self_test() -> int:
         _state(pd.Timestamp("2026-10-20"), pd.Timestamp("2026-10-22"), T, "Active") == "open")
     chk("a past window is past",
         _state(pd.Timestamp("2026-09-01"), pd.Timestamp("2026-09-03"), T, "") == "past")
+
+
+    print("[vanished] a tracked issue that disappears on its close date raises the alarm")
+    # Foodlink F&B Holdings, 30 November 2026. Friday's report had it as mainboard,
+    # "closes Monday", Total 1.39x. Monday's fetch returned neither source carrying it,
+    # and the report printed "Nothing closes today" with data_check_failed=False. The
+    # issue closed at 3.10x, so the verdict would have been NO BID and nothing was lost -
+    # but the pipeline cannot tell a quiet market from an issue it lost track of, and the
+    # next one could be at 60x.
+    if True:
+        _tracked = {"Foodlink F&B Holdings (India)": "2026-11-30",
+                    "Airpro Technology India": "2026-12-01"}
+
+        _today = pd.Timestamp("2026-11-30")
+        _present = [{"ipo": "Airpro Technology India", "segment": "sme"}]
+        _miss = vanished(_tracked, _present, _today)
+        chk("the mainboard issue due to close today is reported missing",
+            [m["ipo"] for m in _miss] == ["Foodlink F&B Holdings (India)"], str(_miss))
+        chk("the reason names the close date it was tracked to",
+            "2026-11-30" in str(_miss[0]["why"]), str(_miss[0]["why"]))
+
+        _present2 = [{"ipo": "Foodlink F&B Holdings (India)", "segment": "mainboard"},
+                     {"ipo": "Airpro Technology India", "segment": "sme"}]
+        chk("an issue still in the list is NOT reported missing",
+            vanished(_tracked, _present2, _today) == [])
+        chk("a name spelled differently still matches, via norm()",
+            vanished({"FOODLINK F&B HOLDINGS (INDIA) LTD": "2026-11-30"},
+                     [{"ipo": "Foodlink F&B Holdings (India)", "segment": "mainboard"}],
+                     _today) == [])
+        chk("an issue whose close date has PASSED is not reported - it simply ended",
+            vanished({"Foodlink F&B Holdings (India)": "2026-11-27"}, _present,
+                     pd.Timestamp("2026-11-30")) == [])
+        chk("an issue closing in the FUTURE that vanishes is still reported",
+            [m["ipo"] for m in vanished({"Zed Ltd": "2026-12-04"}, _present,
+                                        _today)] == ["Zed Ltd"])
+        chk("a tracked issue with no close date is not guessed about",
+            vanished({"Zed Ltd": None}, _present, _today) == [])
+        chk("an empty tracking set reports nothing",
+            vanished({}, _present, _today) == [])
+        chk("an empty present list with nothing tracked reports nothing",
+            vanished({}, [], _today) == [])
+
+
+    print("[vanished] market_view carries the alarm, and the email cannot read as quiet")
+    _mv = {"closing_today": [], "open_not_closing": [], "upcoming": [],
+           "data_check_failed": False,
+           "missing_tracked": [{"ipo": "Foodlink F&B Holdings (India)",
+                                "closes": "2026-11-30", "why": "tracked as open ..."}]}
+    chk("market_view exposes missing_tracked", "missing_tracked" in _mv)
+    import send_daily_email as _SDE
+    _subj = _SDE.subject_for([], {}, 0, [], data_check_failed=False,
+                             missing_tracked=_mv["missing_tracked"])
+    chk("the subject says an issue is MISSING, never 'none closing'",
+        "MISSING" in _subj and "none closing" not in _subj, _subj)
+    chk("the subject keeps the byte-exact prefix the mail filters match",
+        _subj.startswith("IPO decision"), _subj)
+
+
+    print("[vanished] the 30 Nov 2026 Foodlink case, replayed end to end")
+    import tempfile as _tf
+    with _tf.TemporaryDirectory() as _d:
+        _f = Path(_d) / "tracked.csv"
+        # Friday's run: both issues open, Foodlink due to close Monday.
+        write_tracked([{"ipo": "Foodlink F&B Holdings (India)", "segment": "mainboard",
+                        "closes": "2026-11-30"},
+                       {"ipo": "Airpro Technology India", "segment": "sme",
+                        "closes": "2026-12-01"}], _f)
+        chk("Friday's state round-trips through the file",
+            read_tracked(_f) == {"Foodlink F&B Holdings (India)": "2026-11-30",
+                                 "Airpro Technology India": "2026-12-01"},
+            str(read_tracked(_f)))
+        # Monday's fetch: Foodlink gone from both sources.
+        _monday = [{"ipo": "Airpro Technology India", "segment": "sme",
+                    "closes": "2026-12-01"}]
+        _miss = vanished(read_tracked(_f), _monday, pd.Timestamp("2026-11-30"))
+        chk("Monday's run reports Foodlink missing",
+            [m["ipo"] for m in _miss] == ["Foodlink F&B Holdings (India)"], str(_miss))
+
+        import send_daily_email as _SDE
+        _mv = {"closing_today": [], "open_not_closing": _monday, "upcoming": [],
+               "list_source": "fixture", "diagnostics": [], "data_check_failed": False,
+               "missing_tracked": _miss}
+        _subj, _body = _SDE.compose(_mv, {}, pd.Timestamp("2026-11-30"))
+        chk("the subject no longer reads as a quiet market",
+            "MISSING FROM SOURCES" in _subj and "next closes" not in _subj, _subj)
+        chk("the subject names the issue", "Foodlink" in _subj, _subj)
+        chk("the body carries the alarm ABOVE the closing section",
+            _body.index("TRACKED ISSUE MISSING") < _body.index("CLOSING TODAY"))
+        chk("the body says it was due to close", "was due to close 2026-11-30" in _body)
+        chk("the body still says nothing closes today, which was true",
+            "Nothing closes today" in _body)
+        chk("the body refuses to invent a verdict for it",
+            "No verdict can be produced for it" in _body)
+
+        # And the normal case stays silent.
+        write_tracked(_monday, _f)
+        chk("once Foodlink's close date has passed it is not reported again",
+            vanished(read_tracked(_f), _monday, pd.Timestamp("2026-12-01")) == [])
+        _mv2 = dict(_mv, missing_tracked=[])
+        _s2, _b2 = _SDE.compose(_mv2, {}, pd.Timestamp("2026-11-30"))
+        chk("a genuinely quiet day keeps its old subject",
+            "next closes" in _s2 and "MISSING" not in _s2, _s2)
+        chk("and prints no alarm section", "TRACKED ISSUE MISSING" not in _b2)
+
+
+    print("[vanished] the state file must be COMMITTED, or CI starts blind every run")
+    _wf = ROOT / ".github" / "workflows" / "live-model-l.yml"
+    if _wf.exists():
+        _w = _wf.read_text(encoding="utf-8")
+        chk("the workflow stages data/tracked_issues.csv",
+            "data/tracked_issues.csv" in _w,
+            "the runner would write the file, never commit it, and the alarm would "
+            "never fire")
+        chk("it is staged in the same loop as the other live outputs",
+            "data/tracked_issues.csv data/subscription_snapshots.csv" in _w)
+    chk("the file is not gitignored",
+        "tracked_issues" not in (ROOT / ".gitignore").read_text(encoding="utf-8"))
 
     print(f"\n{ok} ok, {fail} failed")
     return 1 if fail else 0

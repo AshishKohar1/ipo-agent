@@ -183,7 +183,8 @@ def display_name(name: str) -> str:
 
 def subject_for(closing: list[dict], scored: dict, n_open: int,
                 open_not: list[dict] | None = None,
-                data_check_failed: bool = False) -> str:
+                data_check_failed: bool = False,
+                missing_tracked: list[dict] | None = None) -> str:
     """The subject line: the prefix, then today's verdicts.
 
     Task 1. The subject used to be `IPO decision - 12 open, 9 closes today` - a count,
@@ -230,6 +231,16 @@ def subject_for(closing: list[dict], scored: dict, n_open: int,
             # sources means nothing is closing, but the precedence should not depend on
             # that staying true.
             return f"{SUBJECT_PREFIX}DATA CHECK FAILED"
+        if missing_tracked:
+            # An issue this pipeline was tracking to a known close date is no longer in
+            # either source, and its close date has not passed. On 30 November 2026 that
+            # happened to Foodlink F&B Holdings and the subject read "1 open, next closes
+            # Tue" - a quiet-market subject for a day on which a mainboard issue was due
+            # to close. The subject now names it, because the reader has to go and look.
+            names = "; ".join(display_name(m["ipo"]) for m in missing_tracked[:2])
+            more = (f"; +{len(missing_tracked) - 2} more"
+                    if len(missing_tracked) > 2 else "")
+            return f"{SUBJECT_PREFIX}MISSING FROM SOURCES: {names}{more}"
         if open_not:
             soonest = min(open_not, key=lambda r: r["closes"])
             urgent = f"next closes {pd.Timestamp(soonest['closes']).strftime('%a')}"
@@ -329,10 +340,24 @@ def compose(mv: dict, scored: dict, today: pd.Timestamp | None = None) -> tuple[
 
     n_open = len(closing) + len(open_not)
     # Task 1: the subject carries the verdicts, not a count. See subject_for().
+    missing_tracked = mv.get("missing_tracked") or []
     subject = subject_for(closing, scored, n_open, open_not,
-                          data_check_failed=bool(mv.get("data_check_failed")))
+                          data_check_failed=bool(mv.get("data_check_failed")),
+                          missing_tracked=missing_tracked)
 
     L = [f"IPO MARKET — {today.strftime('%A %d %B').replace(' 0', ' ')}", ""]
+
+    if missing_tracked:
+        # Printed FIRST, above everything, because it is the one thing in this report the
+        # reader has to act on by hand. 30 November 2026: Foodlink F&B Holdings was
+        # tracked to a Monday close, both sources dropped it, and the report said
+        # "Nothing closes today".
+        L += ["===== TRACKED ISSUE MISSING FROM BOTH SOURCES =====", ""]
+        for m in missing_tracked:
+            L.append(f"[{str(m['ipo']).upper()}]  was due to close {m['closes']}")
+            L.append(f"  {m['why']}")
+        L += ["  No verdict can be produced for it: the model's only input is the "
+              "subscription figure, and no permitted source is publishing one.", ""]
 
     L += ["===== CLOSING TODAY — bid by 4:00 PM =====", ""]
     if not closing:

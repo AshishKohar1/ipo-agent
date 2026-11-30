@@ -928,3 +928,11 @@ fetched_at_ist,url,http_status,bytes,note
 2026-11-30 14:46:22.553807,https://www.chittorgarh.com/ipo/,200,129028,
 2026-11-30 14:46:25.992054,https://www.chittorgarh.com/ipo/ipo_dashboard.asp?a=sme,200,155494,
 2026-11-30 14:46:29.204057,https://www.chittorgarh.com/ipo_subscription/x/3161/,200,187920,
+2026-11-30 22:41:48.102850,https://www.chittorgarh.com/robots.txt,200,0,permitted; User-agent:* disallows ['/ipo/ipo_discussions.asp']
+2026-11-30 22:41:48.261422,https://www.chittorgarh.com/ipo/,200,130231,
+2026-11-30 22:41:51.405096,https://www.chittorgarh.com/ipo/ipo_dashboard.asp?a=sme,200,155488,
+2026-11-30 22:41:54.683103,https://www.chittorgarh.com/ipo_subscription/x/3161/,200,187964,
+2026-11-30 22:45:43.167801,https://www.chittorgarh.com/robots.txt,200,0,permitted; User-agent:* disallows ['/ipo/ipo_discussions.asp']
+2026-11-30 22:45:43.282936,https://www.chittorgarh.com/ipo/,200,130231,
+2026-11-30 22:45:46.397936,https://www.chittorgarh.com/ipo/ipo_dashboard.asp?a=sme,200,155488,
+2026-11-30 22:45:49.608645,https://www.chittorgarh.com/ipo_subscription/x/3161/,200,187964,
