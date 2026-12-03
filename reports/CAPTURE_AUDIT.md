@@ -1,6 +1,6 @@
 # Capture audit
 
-Window: the last 4 days, NSE trading days only (weekends and NSE holidays both excluded; calendar in data/nse_trading_holidays.csv). Generated 2026-12-02 19:32 IST.
+Window: the last 4 days, NSE trading days only (weekends and NSE holidays both excluded; calendar in data/nse_trading_holidays.csv). Generated 2026-12-03 19:32 IST.
 
 **0 missed 15:00 leg(s), 1 missed day-end leg(s).**
 
@@ -10,11 +10,12 @@ A gap means the job left *no attempt at all* — an infrastructure failure. A jo
 |---|---|---|
 | 2026-11-30 | 1 | 1 |
 | 2026-12-01 | 1 | 1 |
-| 2026-12-02 | 1 | **0 — MISSED** |
+| 2026-12-02 | 1 | 1 |
+| 2026-12-03 | 1 | **0 — MISSED** |
 
 ## What catch-up recovered
 
-### 2026-12-02
+### 2026-12-03
 
 * listing prices — no live prediction is awaiting an outcome
 * index closes — 15 closes, 0 NULL with a reason
