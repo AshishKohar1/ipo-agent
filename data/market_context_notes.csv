@@ -120,3 +120,5 @@ date,logged_at,note
 2026-10-21,2026-10-21 19:34:03.782457,Nifty Infrastructure: no_row_for_this_date: the index published nothing for this date
 2026-10-21,2026-10-21 19:34:03.782718,Nifty Media: no_row_for_this_date: the index published nothing for this date
 2026-10-21,2026-10-21 19:34:03.782981,Nifty Consumer Durables: no_row_for_this_date: the index published nothing for this date
+2026-12-08,2026-12-08 19:31:54.185272,"permission_unverifiable: https://www.niftyindices.com/robots.txt returned HTTP 403, so permission could not be established. Not fetched."
+2026-12-08,2026-12-08 19:32:21.190599,"permission_unverifiable: https://www.niftyindices.com/robots.txt returned HTTP 403, so permission could not be established. Not fetched."
