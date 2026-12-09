@@ -478,7 +478,7 @@ def self_test() -> int:
         import send_daily_email as _SDE
         _mv = {"closing_today": [], "open_not_closing": _monday, "upcoming": [],
                "list_source": "fixture", "diagnostics": [], "data_check_failed": False,
-               "missing_tracked": _miss}
+               "missing_tracked": _miss, "silent_days": []}
         _subj, _body = _SDE.compose(_mv, {}, pd.Timestamp("2026-11-30"))
         chk("the subject no longer reads as a quiet market",
             "MISSING FROM SOURCES" in _subj and "next closes" not in _subj, _subj)

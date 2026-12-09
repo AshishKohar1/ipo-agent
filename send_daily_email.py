@@ -58,6 +58,7 @@ import chittorgarh_live as CL      # noqa: E402
 import ipo_calendar as CAL        # noqa: E402  - Task 1.2: NSE-primary IPO list
 import score_l as SL               # noqa: E402  — portable JSON, no joblib (Priority 1b)
 import predictions_log as PL       # noqa: E402
+import deadman as DM                # noqa: E402  - the silent-day check
 import live_markers as LM          # noqa: E402
 import market_context as MC        # noqa: E402
 import nse_holidays as HOL        # noqa: E402  - NSE's own trading calendar
@@ -184,7 +185,8 @@ def display_name(name: str) -> str:
 def subject_for(closing: list[dict], scored: dict, n_open: int,
                 open_not: list[dict] | None = None,
                 data_check_failed: bool = False,
-                missing_tracked: list[dict] | None = None) -> str:
+                missing_tracked: list[dict] | None = None,
+                silent_days: list[str] | None = None) -> str:
     """The subject line: the prefix, then today's verdicts.
 
     Task 1. The subject used to be `IPO decision - 12 open, 9 closes today` - a count,
@@ -241,6 +243,15 @@ def subject_for(closing: list[dict], scored: dict, n_open: int,
             more = (f"; +{len(missing_tracked) - 2} more"
                     if len(missing_tracked) > 2 else "")
             return f"{SUBJECT_PREFIX}MISSING FROM SOURCES: {names}{more}"
+        if silent_days:
+            # Ranked here deliberately, BELOW today's verdict and below an issue we
+            # cannot score today. A verdict is the thing the user acts on before 16:00;
+            # a silent day is a hole in the record, which matters but cannot be acted on
+            # by a deadline. The first version returned this ahead of everything and
+            # suppressed a live verdict in the subject - caught by an existing test.
+            n = len(silent_days)
+            return (f"{SUBJECT_PREFIX}NO EMAIL SENT on "
+                    + (silent_days[0] if n == 1 else f"{n} trading days"))
         if open_not:
             soonest = min(open_not, key=lambda r: r["closes"])
             urgent = f"next closes {pd.Timestamp(soonest['closes']).strftime('%a')}"
@@ -341,11 +352,28 @@ def compose(mv: dict, scored: dict, today: pd.Timestamp | None = None) -> tuple[
     n_open = len(closing) + len(open_not)
     # Task 1: the subject carries the verdicts, not a count. See subject_for().
     missing_tracked = mv.get("missing_tracked") or []
+    # A caller may hand in the silent days (tests, and a replay of a past day); only
+    # when it does not do we look at the real markers file. Without this, a fixture dated
+    # in the past picks up the genuine November outage and no fixture is deterministic.
+    try:
+        silent = (list(mv["silent_days"]) if "silent_days" in mv
+                  else DM.silent_days(today))
+    except Exception as e:                                   # noqa: BLE001
+        silent = []
+        mv.setdefault("diagnostics", []).append(
+            f"silent-day check unavailable: {type(e).__name__}")
     subject = subject_for(closing, scored, n_open, open_not,
                           data_check_failed=bool(mv.get("data_check_failed")),
-                          missing_tracked=missing_tracked)
+                          missing_tracked=missing_tracked, silent_days=silent)
 
     L = [f"IPO MARKET — {today.strftime('%A %d %B').replace(' 0', ' ')}", ""]
+
+    if silent:
+        # Printed above everything, including a missing tracked issue: this says the
+        # record itself has a hole in it, which the reader cannot reconstruct later.
+        L += ["===== THE PIPELINE WENT SILENT =====", "", "  " + DM.line(silent),
+              "  No verdict exists for those days. Any IPO that closed on one of them "
+              "was never scored.", ""]
 
     if missing_tracked:
         # Printed FIRST, above everything, because it is the one thing in this report the
@@ -1544,6 +1572,33 @@ def self_test() -> int:
             .split("def self_test")[0])
     else:
         chk("the email reference body is on disk", False, str(_ref_p))
+
+
+    print("[deadman] a silent trading day is reported, but never ahead of a verdict")
+    _sil = ["2026-11-20", "2026-11-23"]
+    _q = subject_for([], {}, 0, [], silent_days=_sil)
+    chk("with nothing closing, the subject names the silence",
+        "NO EMAIL SENT on 2 trading days" in _q, _q)
+    chk("one silent day is named by date",
+        "NO EMAIL SENT on 2026-11-20" in subject_for([], {}, 0, [],
+                                                     silent_days=["2026-11-20"]))
+    chk("the byte-exact filter prefix survives", _q.startswith(SUBJECT_PREFIX), _q)
+    _closing = [{"ipo": "Alpha Ltd", "segment": "mainboard", "closes": "2026-12-09"}]
+    _scored = {"Alpha Ltd": {"L1": {"verdict": "BID", "threshold_total_x": 28.39},
+                             "L2": {"verdict": "no", "threshold_total_x": 54.02},
+                             "demand_profile": "x"}}
+    _v = subject_for(_closing, _scored, 1, [], silent_days=_sil)
+    chk("a LIVE VERDICT outranks the silence in the subject",
+        "NO EMAIL SENT" not in _v and "Alpha" in _v, _v)
+    chk("a data-check failure still outranks the silence",
+        subject_for([], {}, 0, [], data_check_failed=True,
+                    silent_days=_sil).endswith("DATA CHECK FAILED"))
+    chk("an unscoreable issue closing today outranks the silence",
+        "MISSING FROM SOURCES" in subject_for(
+            [], {}, 0, [], missing_tracked=[{"ipo": "Zed", "closes": "2026-12-09",
+                                             "why": "w"}], silent_days=_sil))
+    chk("no silent days -> the old quiet subject is unchanged",
+        subject_for([], {}, 0, [], silent_days=[]) == f"{SUBJECT_PREFIX}0 open, none closing")
 
     print(f"\n{ok} passed, {fail} failed")
     return 0 if fail == 0 else 1
