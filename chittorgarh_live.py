@@ -44,7 +44,10 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from stage4a_id_walk import robots_ok                     # noqa: E402
 
-UA = {"User-Agent": "ipo-agent/1.0 (personal research; contact ashishkohar4@gmail.com)"}
+# A generic client name. It used to carry the user's own email address as a contact; a
+# site asking automated clients for contact details is not a reason to hand over a
+# personal address, and it was being sent to Chittorgarh on every request.
+UA = {"User-Agent": "ipo-agent/1.0 (personal non-commercial research)"}
 MIN_GAP_S = 3.2
 FETCH_LOG = ROOT / "data" / "live_fetch_log.csv"
 DASHBOARDS = (("mainboard", "https://www.chittorgarh.com/ipo/"),
@@ -70,13 +73,48 @@ MONTHS = {m: i for i, m in enumerate(
 # IPO. The badge group is now OPTIONAL: if Chittorgarh restores it the label is used again,
 # and until then the state is derived from the dates, which `open_ipos` already did as its
 # fallback. A required element that can vanish is a parser that can go silent.
+# **2026-12-09: the badge is back, and some badges are TWO letters.** Verified on the live
+# page: title="Open" O, title="Closing Today" CT, title="Listing Today" LT. This group
+# captured a single letter, so a CT or LT row did not match this pattern AT ALL and the
+# issue silently left the dashboard read - on exactly the day its badge flips to CT, which
+# is its close date and the only day Model L decides anything. Foodlink on 30 November and
+# every December close were lost to it. Allowing 1-3 letters, because the next badge the
+# site adds should not be able to do this a third time.
 ROW = re.compile(
     r'href="/ipo/([a-z0-9\-]+)/(\d{3,6})/"[^>]*>(?P<name>[^<]{2,70}?)\s*'
     r'(?:<!--[^>]*-->\s*)*</a>\s*'
     r'(?:<span>\s*<span[^>]*title="(?P<state_title>[^"]*)"[^>]*>'
-    r'\s*(?P<badge>[A-Za-z])\s*</span>\s*</span>\s*)?'
+    r'\s*(?P<badge>[A-Za-z]{1,3})\s*</span>\s*</span>\s*)?'
     r'<span[^>]*class="[^"]*float-end[^"]*"[^>]*>\s*(?P<win>[^<]+?)\s*</span>',
     re.S)
+
+
+def state_from_label(label: str) -> str | None:
+    """The site's own state label -> our state, or None to defer to the dates.
+
+    Order matters and is the whole point: "Closing Today" starts with "clos", and the
+    previous code mapped anything starting with "clos" to `past`. An issue on its final
+    day would have been read as finished even once the row matched.
+    """
+    lbl = (label or "").strip().lower()
+    if not lbl:
+        return None
+    if lbl.startswith("closing"):
+        return "open"                      # bidding is open until the cutoff TODAY
+    if lbl.startswith("open") or lbl.startswith("active"):
+        return "open"
+    if lbl.startswith("upcom") or lbl.startswith("forthcom"):
+        return "upcoming"
+    if lbl.startswith("listing") or lbl.startswith("listed"):
+        return "past"                      # bidding is over; it is a listing event
+    if lbl.startswith("past") or lbl.startswith("clos"):
+        return "past"
+    return None
+
+
+def closes_today_from_label(label: str) -> bool:
+    """True only for the site's own "Closing Today" label."""
+    return (label or "").strip().lower().startswith("closing")
 
 
 class Blocked(RuntimeError):
@@ -149,17 +187,14 @@ class Live:
             # The site's own label wins over my date arithmetic: it knows about an
             # extended window or an early close, and the dates on the dashboard carry no
             # year. The dates are the fallback when no label is present.
-            lbl = (r.get("state_title") or "").lower()
-            if lbl.startswith("open"):
-                r["state"] = "open"
-            elif lbl.startswith("upcom") or lbl.startswith("forthcom"):
-                r["state"] = "upcoming"
-            elif lbl.startswith("past") or lbl.startswith("clos"):
-                r["state"] = "past"
-            else:
-                r["state"] = ("open" if r["opens"] <= today <= r["closes"] else
-                              "upcoming" if r["opens"] > today else "past")
-            r["closes_today"] = bool(r["closes"].date() == today.date())
+            lbl = r.get("state_title") or ""
+            r["state"] = state_from_label(lbl) or (
+                "open" if r["opens"] <= today <= r["closes"] else
+                "upcoming" if r["opens"] > today else "past")
+            # The site saying "Closing Today" outranks the window arithmetic, which has no
+            # year on the dashboard and cannot see an extended or shortened window.
+            r["closes_today"] = bool(closes_today_from_label(lbl)
+                                     or r["closes"].date() == today.date())
             r["day_of"] = (today - r["opens"]).days + 1
             r["days_total"] = (r["closes"] - r["opens"]).days + 1
         return uniq, diag
@@ -289,12 +324,83 @@ def market_view(today: pd.Timestamp | None = None) -> dict:
             "n_open": len(closing) + len(open_not)}
 
 
+def self_test() -> int:
+    """Offline checks on the dashboard parser. This module had NONE until 2026-12-09,
+    which is why a two-letter badge could silently remove every closing issue from the
+    live read for nine days. It is on the live import path; it gets a self-test."""
+    ok = fail = 0
+
+    def chk(name, cond, extra=""):
+        nonlocal ok, fail
+        if cond:
+            ok += 1
+            print(f"  PASS  {name}")
+        else:
+            fail += 1
+            print(f"  FAIL  {name}  {extra}")
+
+    print("[badge] a TWO-letter badge must still match the row")
+    # Captured verbatim from the live page on 2026-12-09. The site's badges are
+    # title="Open" O, title="Closing Today" CT, title="Listing Today" LT.
+    ct = ('<a class=" text-decoration-none" title="Gujarat Victory Forging " '
+          'href="/ipo/gujarat-victory-forging-ipo/2975/">Gujarat Victory Forging '
+          '<!-- --> <!-- --> </a><span><span data-component="keyword-popup" '
+          'data-record-id="1385" class="badge rounded-pill bg-danger ms-0" '
+          'title="Closing Today">CT</span></span>'
+          '<span class="float-end ms-2">07 - 09 Dec</span>')
+    m = ROW.search(ct)
+    chk("a Closing Today row matches at all", m is not None,
+        "it does not match, so the issue vanishes on its close date")
+    if m:
+        chk("the name is read", m.group("name").strip() == "Gujarat Victory Forging")
+        chk("the two-letter badge is captured", m.group("badge") == "CT",
+            repr(m.group("badge")))
+        chk("the title is captured", m.group("state_title") == "Closing Today")
+        chk("the window is captured", m.group("win").strip() == "07 - 09 Dec")
+    chk("a Listing Today row matches too",
+        ROW.search(ct.replace('title="Closing Today">CT',
+                              'title="Listing Today">LT')) is not None)
+    chk("the one-letter Open badge still matches",
+        ROW.search(ct.replace('title="Closing Today">CT',
+                              'title="Open">O')) is not None)
+    chk("a row with NO badge still matches",
+        ROW.search('<a class="x" title="Zed " href="/ipo/zed-ipo/1234/">Zed </a>'
+                   '<span class="float-end ms-2">07 - 09 Dec</span>') is not None)
+
+    print("[label] 'Closing Today' is OPEN and closing today, never past")
+    chk("closing today -> open", state_from_label("Closing Today") == "open")
+    chk("and it is flagged as closing today", closes_today_from_label("Closing Today"))
+    chk("'Closed' -> past", state_from_label("Closed") == "past")
+    chk("'Past Issue' -> past", state_from_label("Past Issue") == "past")
+    chk("'Open' -> open", state_from_label("Open") == "open")
+    chk("'Listing Today' -> past, bidding is over",
+        state_from_label("Listing Today") == "past")
+    chk("'Listing Today' is NOT flagged as closing today",
+        not closes_today_from_label("Listing Today"))
+    chk("'Upcoming' -> upcoming", state_from_label("Upcoming") == "upcoming")
+    chk("an empty label defers to the dates", state_from_label("") is None)
+    chk("'Closing Today' is not swallowed by the 'clos' rule",
+        state_from_label("Closing Today") != "past")
+
+    print("[window] the dashboard's two window forms")
+    o, c = Live._window("07 - 09 Dec", pd.Timestamp("2026-12-09"))
+    chk("same-month form parses", (o.day, c.day, c.month) == (7, 9, 12), f"{o} {c}")
+    o2, c2 = Live._window("30 Nov - 02 Dec", pd.Timestamp("2026-12-01"))
+    chk("cross-month form parses", (o2.month, c2.month) == (11, 12), f"{o2} {c2}")
+
+    print(f"\n{ok} passed, {fail} failed")
+    return 1 if fail else 0
+
+
 if __name__ == "__main__":
     import os
     os.chdir(ROOT)
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", action="store_true")
+    ap.add_argument("--self-test", action="store_true")
     a = ap.parse_args()
+    if a.self_test:
+        raise SystemExit(self_test())
     mv = market_view()
     if a.json:
         print(json.dumps(mv, indent=2, default=str))
