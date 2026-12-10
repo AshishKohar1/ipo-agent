@@ -514,21 +514,51 @@ def append_snapshots(mv: dict, capture_point: int, when: pd.Timestamp) -> int:
 
 
 # ---------------------------------------------------------------- send
+def envelope(msg: EmailMessage) -> list[str]:
+    """Every address the message will actually be delivered to, To then Cc."""
+    out = []
+    for h in ("To", "Cc"):
+        v = msg[h]
+        if v:
+            out += [a.strip() for a in str(v).split(",") if a.strip()]
+    return out
+
+
+def build_message(subject: str, body: str, addr: str, to: str) -> EmailMessage:
+    """The message, with a copy to the sending account when the recipient is elsewhere.
+
+    2026-12-11. EMAIL_TO is a Yahoo address and the Gmail account only sends, so a sent
+    mail left no trace in any inbox that could be read: "sent" and "never arrived" looked
+    identical from this side, and the only evidence was a row in sent_markers.csv saying
+    SMTP had accepted it. Cc'ing the sending account puts a copy in a mailbox that can be
+    checked directly, so delivery stops being an article of faith. It is NOT a second
+    notification channel by accident - it is the audit trail for the first one.
+
+    No Cc when EMAIL_TO is the sender itself: a message addressed twice to one mailbox is
+    one mailbox's problem, and Gmail would thread it oddly.
+    """
+    msg = EmailMessage()
+    msg["Subject"] = subject
+    msg["From"] = addr
+    msg["To"] = to
+    if to.strip().lower() != addr.strip().lower():
+        msg["Cc"] = addr
+    msg.set_content(body)
+    return msg
+
+
 def send(subject: str, body: str, dry: bool) -> dict:
     if dry:
         print(f"SUBJECT: {subject}\n")
         print(body)
         return {"sent": False, "dry_run": True, "subject": subject}
     addr, pw, to = secrets()
-    msg = EmailMessage()
-    msg["Subject"] = subject
-    msg["From"] = addr
-    msg["To"] = to
-    msg.set_content(body)
+    msg = build_message(subject, body, addr, to)
     with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=60) as smtp:
         smtp.login(addr, pw)
         smtp.send_message(msg)
-    return {"sent": True, "subject": subject, "to": to, "from": addr}
+    return {"sent": True, "subject": subject, "to": to, "from": addr,
+            "envelope": envelope(msg)}
 
 
 def dead_man(undelivered: list[str], today, why: str, report: str) -> dict:
@@ -978,6 +1008,25 @@ def self_test() -> int:
         chk("sender stays GMAIL_ADDRESS", secrets()[0] == "sender@gmail.com")
         chk("a different provider for recipient is allowed",
             secrets()[0].split("@")[1] != secrets()[2].split("@")[1])
+
+        # 2026-12-11. The mail was being SENT and not RECEIVED, and from this side that
+        # is indistinguishable from not sent: EMAIL_TO is on Yahoo, the Gmail account
+        # only sends, so the sending mailbox keeps the message in Sent and NOTHING in
+        # any inbox we can read. Whether Yahoo delivered it, filed it as bulk or dropped
+        # it is unobservable. A copy to the sending account itself makes delivery
+        # checkable, costs nothing, and goes to an address the user already owns.
+        m = build_message("S", "B", "sender@gmail.com", "me@yahoo.com")
+        chk("the recipient is still EMAIL_TO", m["To"] == "me@yahoo.com")
+        chk("a copy goes to the sending account", m["Cc"] == "sender@gmail.com")
+        chk("both addresses are on the envelope",
+            set(envelope(m)) == {"me@yahoo.com", "sender@gmail.com"}, str(envelope(m)))
+        chk("From is the sender", m["From"] == "sender@gmail.com")
+        same = build_message("S", "B", "sender@gmail.com", "sender@gmail.com")
+        chk("no self-Cc when EMAIL_TO is the sender", same["Cc"] is None)
+        chk("and the envelope is then one address",
+            envelope(same) == ["sender@gmail.com"], str(envelope(same)))
+        chk("the body survives", build_message("S", "hello", "a@b.c",
+                                               "d@e.f").get_content().strip() == "hello")
         os.environ["GMAIL_APP_PASSWORD"] = ""
         try:
             secrets()
