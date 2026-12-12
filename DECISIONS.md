@@ -2944,3 +2944,38 @@ the email.
 
 **Model L is untouched.** It is a different signal - the correlation between listing gain
 and long-run CAGR is 0.218 - and it stays live on `model_l_v1.1` under H17.
+
+---
+
+### H64 — every mail is copied to the sending account (2026-12-11)
+
+**`EMAIL_TO` stays the Yahoo address. `build_message()` adds the sending Gmail account as
+`Cc` whenever the recipient is elsewhere, so every mail lands in a mailbox that can be
+read directly.** No `Cc` when `EMAIL_TO` is the sender itself.
+
+**Why.** On 11 December the user reported receiving no mail. The 9 and 10 December decision
+mails had in fact been sent: both were in the Gmail account's Sent folder, addressed to the
+Yahoo address, with no bounce anywhere in the mailbox. The badge fix of `e8e3828` had
+worked and three real mainboard verdicts had been produced in two days.
+
+The defect was not in sending. It was that **"sent" and "never arrived" were the same
+observation from this side.** The Gmail account only sends, so a delivered mail left a row
+in `sent_markers.csv` and a copy in Sent, and nothing in any inbox that could be inspected.
+Whether Yahoo put it in the inbox, filed it as bulk, or dropped it was unobservable, and no
+amount of checking our own logs could have distinguished those cases.
+
+This is the same class of defect as the badge bug and the brittle email test before it: the
+system could not see its own failure. The `Cc` is not a second notification channel. It is
+the **audit trail for the first one** — the only reason it exists is that delivery should
+stop being an article of faith.
+
+| | |
+|---|---|
+| `To` | `EMAIL_TO`, unchanged |
+| `Cc` | the sending account, only when the two differ |
+| verified | the 11 Dec mail carries `labelIds: SENT, INBOX` in the Gmail account |
+| tests | written first; `send_daily_email` 171 -> 178; both mutants of the new condition killed |
+
+**What was NOT changed:** `EMAIL_TO` itself, which is a repository secret and the user's to
+set. Whether Yahoo was filtering these mails is still unknown and unknowable from here.
+

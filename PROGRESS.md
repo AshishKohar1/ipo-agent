@@ -120,6 +120,8 @@ Stage numbering follows `PLAN.md` as amended by `PLAN_AMENDMENT_01.md` (2026-09-
   **run and failed**: 83 picks, 53.01% vs 54%, Wilson lo 42.38% vs 43.13%, AUC 0.5338.
 - **H35 not run.** Its spec leaves two choices open (missing-value policy; tercile cut
   source) that change the answer — see `reports/H35_OPEN_CHOICES.md`. Awaiting the user.
+  **No longer awaiting anything (noted 2026-12-12):** H56 settled both choices, H35 was run
+  on 2026-11-05 and FAILED criterion 2, and Model H was scrapped entirely under H63.
 - **Combined-fit readiness:** `reports/MODEL_H_COMBINED_READINESS.md`. 5 variables firm,
   12 "maybe", 135 wins allows 13 — condition met. Four of the five firm variables are
   market heat, and **no RHP-sourced variable is firm**.
@@ -128,9 +130,9 @@ Stage numbering follows `PLAN.md` as amended by `PLAN_AMENDMENT_01.md` (2026-09-
 
 | item | state |
 |---|---|
-| Task 3 page index + master pass | table cache building; index and master pass not started |
-| Task 5: transcribe the 13 untouched check-set RHPs | **not started** — the blocker for every H55 verdict |
-| Task 6: run H35 | **blocked** on the two choices above |
+| Task 3 page index + master pass | ~~not started~~ — **DONE** 2026-11-09: `build_page_index.py` (17 tests) and `rhp_master_pass.py` (19 tests) |
+| Task 5: transcribe the 13 untouched check-set RHPs | ~~not started~~ — **DONE** 2026-11-09: 142 rows hand-transcribed, check set now 281 rows / 20 companies. H55 re-run: all five readers INSUFFICIENT, check set 7/20 |
+| Task 6: run H35 | ~~**blocked** on the two choices above~~ — run 2026-11-05, FAILED; Model H scrapped under H63 |
 | Samhi Hotels | excluded; SEBI refused the verified 570-page copy |
 
 ## Summary (updated at the end of every session)
@@ -1138,7 +1140,7 @@ Verified: 366 self-test assertions across 12 modules, `check_env` 14/14, and dis
 | F2 | 4A ID walk | ✅ **CLOSED** 2026-10-01 by **H1** | Cancel Stage 4B's backfill, cancel `L_day1`/`L_day2` and the forecaster, keep B4 forward collection, and backfill anchor/lock-in instead (now Stage 18) |
 | B | 6 | — | |
 | C | 8 | SUPERSEDED by Gate C2 | Spot-check delivered (20 rows, 5 companies) but coverage was 24% on the headline financials. H5/H6 re-scope the work rather than re-run it |
-| C2 | 15 | **AWAITING_USER** (opened 2026-10-01) | Coverage 59.6% usable / 63.0% adjusted vs a 60% target; 20-row spot-check from H6 fields only in `reports/SPOTCHECK_V2.csv`/`.xlsx`. Recommend approving the field set, but decide first whether the 11 fields at or below 50% are worth keeping as sparse columns |
-| B | 16 | **AWAITING_USER** (opened 2026-10-01) | `model_l_v1.0` frozen; both targets pass every C5 gate out-of-time. Decide on the POSITIVE issue-size coefficient the 2-year half-life produces, and on amending Amendment 02 section A where two of nine rejections did not reproduce. **SUPERSEDED 2026-10-05 by H17**: H16 had the direction backwards. Deriving on subscription instead of through a calibrated probability gives L1 ≥ 28.39x and L2 ≥ 54.02x, which roughly DOUBLES the bids. L1's 90% is also refuted (86.3% at its naive threshold). Ratify H17. |
+| C2 | 15 | ✅ **CLOSED** 2026-12-12 — superseded by **H44/H45 and the check set**: the field list is frozen, a reader is graded before it runs, and the check set is the measurement. Nothing is awaiting the user here; the text below is kept for the record | Coverage 59.6% usable / 63.0% adjusted vs a 60% target; 20-row spot-check from H6 fields only in `reports/SPOTCHECK_V2.csv`/`.xlsx`. Recommend approving the field set, but decide first whether the 11 fields at or below 50% are worth keeping as sparse columns |
+| B | 16 | ✅ **CLOSED** 2026-12-12 — superseded by **H17**, which is live: Model L runs as `model_l_v1.1`, L1 bids at Total >= 28.39x and L2 at >= 54.02x, and no probability enters the decision path. Nothing is awaiting the user here; the text below is kept for the record | `model_l_v1.0` frozen; both targets pass every C5 gate out-of-time. Decide on the POSITIVE issue-size coefficient the 2-year half-life produces, and on amending Amendment 02 section A where two of nine rejections did not reproduce. **SUPERSEDED 2026-10-05 by H17**: H16 had the direction backwards. Deriving on subscription instead of through a calibrated probability gives L1 ≥ 28.39x and L2 ≥ 54.02x, which roughly DOUBLES the bids. L1's 90% is also refuted (86.3% at its naive threshold). Ratify H17. |
 | D | 9 | — | |
 | E | 12 | — | |
