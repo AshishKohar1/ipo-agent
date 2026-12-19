@@ -1,6 +1,6 @@
 # Capture audit
 
-Window: the last 4 days, NSE trading days only (weekends and NSE holidays both excluded; calendar in data/nse_trading_holidays.csv). Generated 2026-12-19 00:08 IST.
+Window: the last 7 days, NSE trading days only (weekends and NSE holidays both excluded; calendar in data/nse_trading_holidays.csv). Generated 2026-12-19 15:58 IST.
 
 **Every trading day in the window produced a capture.**
 
@@ -8,9 +8,11 @@ A gap means the job left *no attempt at all* — an infrastructure failure. A jo
 
 | date | 15:00 attempts | day-end attempts |
 |---|---|---|
+| 2026-12-14 | 1 | 1 |
 | 2026-12-15 | 1 | 1 |
 | 2026-12-16 | 1 | 1 |
 | 2026-12-17 | 1 | 1 |
+| 2026-12-18 | 1 | 1 |
 
 ## What catch-up recovered
 
