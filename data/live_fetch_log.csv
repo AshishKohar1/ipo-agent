@@ -1195,3 +1195,10 @@ fetched_at_ist,url,http_status,bytes,note
 2026-12-24 14:46:32.683494,https://www.chittorgarh.com/ipo_subscription/x/2839/,200,195372,
 2026-12-24 14:46:35.806830,https://www.chittorgarh.com/ipo_subscription/x/2598/,200,219106,
 2026-12-24 14:46:39.067280,https://www.chittorgarh.com/ipo_subscription/x/3263/,200,170033,
+2026-12-28 14:46:30.775481,https://www.chittorgarh.com/robots.txt,200,0,permitted; User-agent:* disallows ['/ipo/ipo_discussions.asp']
+2026-12-28 14:46:31.115289,https://www.chittorgarh.com/ipo/,200,137514,
+2026-12-28 14:46:34.991127,https://www.chittorgarh.com/ipo/ipo_dashboard.asp?a=sme,200,161730,
+2026-12-28 14:46:38.295779,https://www.chittorgarh.com/ipo_subscription/x/2677/,200,181612,
+2026-12-28 14:46:41.862092,https://www.chittorgarh.com/ipo_subscription/x/2613/,200,177322,
+2026-12-28 14:46:44.712973,https://www.chittorgarh.com/ipo_subscription/x/2575/,200,215613,
+2026-12-28 14:46:47.896067,https://www.chittorgarh.com/ipo_subscription/x/3330/,200,202694,
