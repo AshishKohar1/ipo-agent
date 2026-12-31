@@ -1228,3 +1228,6 @@ fetched_at_ist,url,http_status,bytes,note
 2026-12-31 15:36:12.652663,https://www.chittorgarh.com/robots.txt,200,0,permitted; User-agent:* disallows ['/ipo/ipo_discussions.asp']
 2026-12-31 15:36:14.819694,https://www.chittorgarh.com/ipo/,200,135498,
 2026-12-31 15:36:16.952909,https://www.chittorgarh.com/ipo/ipo_dashboard.asp?a=sme,200,159995,
+2026-12-31 22:17:08.040986,https://www.chittorgarh.com/robots.txt,200,0,permitted; User-agent:* disallows ['/ipo/ipo_discussions.asp']
+2026-12-31 22:17:10.128984,https://www.chittorgarh.com/ipo/,200,135498,
+2026-12-31 22:17:12.494493,https://www.chittorgarh.com/ipo/ipo_dashboard.asp?a=sme,200,159995,
